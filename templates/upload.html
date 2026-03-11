@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<style>
+    /* ກຳນົດໃຫ້ທຸກ Element ໃຊ້ Phetsarath OT ຖ້າມີ, ຖ້າບໍ່ມີໃຫ້ໃຊ້ Noto Sans Lao */
+    body, input, select, button, textarea {
+        font-family: 'Phetsarath OT', 'Phetsarath', 'Noto Sans Lao', sans-serif !important;
+    }
+
+    /* ປັບຄວາມງາມເພີ່ມເຕີມໃຫ້ UI ເບິ່ງ Premium ຂຶ້ນ */
+    .font-lao {
+        line-height: 1.6;
+    }
+</style>
+<html lang="lo">
+<head>
+    <meta charset="UTF-8">
+    <title>ອັບໂຫລດເອກະສານ - MOE</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Phetsarath:wght@400;700&family=Noto+Sans+Lao:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Noto Sans Lao', sans-serif; }</style>
+</head>
+<body class="bg-gray-100 p-8">
+    <div class="max-w-lg mx-auto bg-white p-8 rounded-xl shadow-md">
+        <h2 class="text-2xl font-bold mb-6 text-blue-800 text-center">📤 ອັບໂຫລດເອກະສານໃໝ່</h2>
+        <form action="/upload" method="post" enctype="multipart/form-data" class="space-y-4">
+            <div>
+                <label class="block text-sm font-bold mb-1">ຫົວຂໍ້ເອກະສານ:</label>
+                <input type="text" name="title" required class="w-full p-2 border rounded-lg">
+            </div>
+            <div>
+                <label class="block text-sm font-bold mb-1">ປະເພດເອກະສານ:</label>
+                <select name="doc_type" class="w-full p-2 border rounded-lg">
+                    <option value="ແຜນການ">ແຜນການ</option>
+                    <option value="ບົດສະຫຼຸບ">ບົດສະຫຼຸບ</option>
+                    <option value="ຄຳສັ່ງ">ຄຳສັ່ງ</option>
+                </select>
+                <label class="block text-sm font-bold text-gray-700 mb-1">ເລືອກປີເອກະສານ:</label>
+    <select name="year" required class="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+        <option value="2026">2026</option>
+        <option value="2025">2025</option>
+        <option value="2024">2024</option>
+        <option value="2023">2023</option>
+    </select>
+            </div>
+            <div>
+                <label class="block text-sm font-bold mb-1">ເລືອກໂຮງຮຽນ:</label>
+                <select name="school_id" class="w-full p-2 border rounded-lg">
+                    {% for s in schools %}
+                    <option value="{{ s.id }}">{{ s.name }} ({{ s.district }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-bold mb-1">ເລືອກໄຟລ໌ (PDF):</label>
+                <input type="file" name="file" accept=".pdf" required class="w-full">
+            </div>
+            <div class="flex space-x-2 pt-4">
+                <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-lg font-bold">ຢືນຢັນອັບໂຫລດ</button>
+                <a href="/dashboard" class="w-full bg-gray-400 text-white py-2 rounded-lg text-center font-bold">ຍົກເລີກ</a>
+            </div>
+        </form>
+    </div>
+</body>
+</html>

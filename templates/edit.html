@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<style>
+    /* ກຳນົດໃຫ້ທຸກ Element ໃຊ້ Phetsarath OT ຖ້າມີ, ຖ້າບໍ່ມີໃຫ້ໃຊ້ Noto Sans Lao */
+    body, input, select, button, textarea {
+        font-family: 'Phetsarath OT', 'Phetsarath', 'Noto Sans Lao', sans-serif !important;
+    }
+
+    /* ປັບຄວາມງາມເພີ່ມເຕີມໃຫ້ UI ເບິ່ງ Premium ຂຶ້ນ */
+    .font-lao {
+        line-height: 1.6;
+    }
+</style>
+<html lang="lo">
+<head>
+    <meta charset="UTF-8">
+    <title>ແກ້ໄຂເອກະສານ</title>
+    <link href="https://fonts.googleapis.com/css2?family=Phetsarath:wght@400;700&family=Noto+Sans+Lao:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-10">
+    <div class="max-w-lg mx-auto bg-white p-8 rounded shadow">
+        <h2 class="text-2xl font-bold mb-6 text-blue-600 text-center">ແກ້ໄຂຂໍ້ມູນເອກະສານ</h2>
+        <form action="/update/{{ doc.id }}" method="post" class="space-y-4">
+            <div>
+                <label class="block text-sm">ຫົວຂໍ້ເອກະສານ</label>
+                <input type="text" name="title" value="{{ doc.title }}" class="w-full border p-2 rounded" required>
+            </div>
+            <div>
+                <label class="block text-sm">ປະເພດ</label>
+                <select name="doc_type" class="w-full border p-2 rounded">
+                    <option value="ແຜນການ" {% if doc.doc_type == 'ແຜນການ' %}selected{% endif %}>ແຜນການ</option>
+                    <option value="ບົດສະຫຼຸບ" {% if doc.doc_type == 'ບົດສະຫຼຸບ' %}selected{% endif %}>ບົດສະຫຼຸບ</option>
+                    <option value="ຄຳສັ່ງ" {% if doc.doc_type == 'ຄຳສັ່ງ' %}selected{% endif %}>ຄຳສັ່ງ</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm">ປີ (ຄ.ສ)</label>
+                <input type="text" name="year" value="{{ doc.year }}" class="w-full border p-2 rounded" required>
+            </div>
+            <div class="flex justify-between">
+                <a href="/dashboard" class="text-gray-500 mt-2 inline-block">ຍົກເລີກ</a>
+                <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded font-bold">ບັນທຶກການແກ້ໄຂ</button>
+            </div>
+        </form>
+    </div>
+</body>
+</html>

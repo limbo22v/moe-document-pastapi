@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<style>
+    /* ກຳນົດໃຫ້ທຸກ Element ໃຊ້ Phetsarath OT ຖ້າມີ, ຖ້າບໍ່ມີໃຫ້ໃຊ້ Noto Sans Lao */
+    body, input, select, button, textarea {
+        font-family: 'Phetsarath OT', 'Phetsarath', 'Noto Sans Lao', sans-serif !important;
+    }
+
+    /* ປັບຄວາມງາມເພີ່ມເຕີມໃຫ້ UI ເບິ່ງ Premium ຂຶ້ນ */
+    .font-lao {
+        line-height: 1.6;
+    }
+</style>
+<html lang="lo">
+<head>
+    <meta charset="UTF-8">
+    <title>ຈັດການໂຮງຮຽນ - MOE System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Phetsarath:wght@400;700&family=Noto+Sans+Lao:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;700&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Noto Sans Lao', sans-serif; }</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <nav class="bg-purple-800 text-white p-4 shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto flex justify-between items-center">
+            <span class="font-bold text-lg">🏢 ຈັດການຂໍ້ມູນໂຮງຮຽນ</span>
+            <a href="/dashboard" class="bg-white/20 px-4 py-2 rounded-lg text-sm transition">ກັບຄືນ Dashboard</a>
+        </div>
+    </nav>
+
+    <div class="container mx-auto mt-8 p-4">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-xl font-bold text-gray-800">ລາຍຊື່ໂຮງຮຽນ</h2>
+            <button onclick="openAddModal()" class="bg-green-600 text-white px-6 py-2 rounded-lg font-bold transition">+ ເພີ່ມໂຮງຮຽນໃໝ່</button>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-md overflow-hidden border">
+            <table class="w-full text-left">
+                <thead class="bg-gray-100 text-gray-600 text-xs uppercase font-bold">
+                    <tr>
+                        <th class="p-4 border-b text-center">ລຳດັບ</th>
+                        <th class="p-4 border-b">ຊື່ໂຮງຮຽນ</th>
+                        <th class="p-4 border-b">ເມືອງ</th>
+                        <th class="p-4 border-b">ແຂວງ</th>
+                        <th class="p-4 border-b text-center">ຈັດການ</th>
+                    </tr>
+                </thead>
+                <tbody class="text-sm">
+                    {% for s in schools %}
+                    <tr class="hover:bg-purple-50 border-b transition">
+                        <td class="p-4 text-center text-gray-400">{{ loop.index }}</td>
+                        <td class="p-4 font-bold text-purple-800">{{ s.name }}</td>
+                        <td class="p-4 text-gray-700">{{ s.district }}</td>
+                        <td class="p-4 text-gray-700">{{ s.province }}</td>
+                        <td class="p-4 text-center">
+                            <button onclick="openEditModal('{{ s.id }}')" class="text-blue-600 font-bold mr-3">ແກ້ໄຂ</button>
+                            <a href="/schools/delete/{{ s.id }}" onclick="return confirm('ທ່ານແນ່ໃຈບໍ່?')" class="text-red-500 font-bold">ລຶບ</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="schoolModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-[60]">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+            <h3 id="modalTitle" class="text-xl font-bold mb-6 border-b pb-2">ເພີ່ມຂໍ້ມູນໂຮງຮຽນໃໝ່</h3>
+            <form id="schoolForm" action="/schools/add" method="POST" class="space-y-4">
+                <input type="hidden" name="school_id" id="edit_school_id">
+                <div>
+                    <label class="block text-sm font-bold text-gray-600 mb-1">ຊື່ໂຮງຮຽນ:</label>
+                    <input type="text" name="name" id="field_name" required class="w-full border p-2.5 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-gray-600 mb-1">ເມືອງ:</label>
+                    <input type="text" name="district" id="field_district" required class="w-full border p-2.5 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-gray-600 mb-1">ແຂວງ:</label>
+                    <input type="text" name="province" id="field_province" required class="w-full border p-2.5 rounded-lg">
+                </div>
+                <div class="flex space-x-3 mt-8">
+                    <button type="submit" class="w-full bg-purple-600 text-white py-3 rounded-xl font-bold">ບັນທຶກ</button>
+                    <button type="button" onclick="toggleModal()" class="w-full bg-gray-100 text-gray-600 py-3 rounded-xl font-bold">ຍົກເລີກ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function toggleModal() { document.getElementById('schoolModal').classList.toggle('hidden'); }
+
+        function openAddModal() {
+            document.getElementById('schoolForm').reset();
+            document.getElementById('schoolForm').action = "/schools/add";
+            document.getElementById('modalTitle').innerText = "🏢 ເພີ່ມຂໍ້ມູນໂຮງຮຽນໃໝ່";
+            toggleModal();
+        }
+
+        async function openEditModal(id) {
+            const response = await fetch(`/schools/get/${id}`);
+            const data = await response.json();
+            document.getElementById('edit_school_id').value = data.id;
+            document.getElementById('field_name').value = data.name;
+            document.getElementById('field_district').value = data.district;
+            document.getElementById('field_province').value = data.province;
+            document.getElementById('schoolForm').action = "/schools/edit";
+            document.getElementById('modalTitle').innerText = "📝 ແກ້ໄຂຂໍ້ມູນໂຮງຮຽນ";
+            toggleModal();
+        }
+    </script>
+</body>
+</html>
