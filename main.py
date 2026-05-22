@@ -1,71 +1,43 @@
-
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, Depends, Request, Form, File, UploadFile, status, HTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
-import models, auth, database
 import os
 import shutil
-from fastapi import FastAPI, Depends, Request, Form, File, UploadFile, status
-from fastapi.responses import RedirectResponse
-from fastapi import status
+import time
+from typing import List
 
-
+import models, auth, database
 from database import engine, get_db
 
-# ... ສ່ວນທີ່ເຫຼືອຂອງ Code ...
+# ສ້າງ Database Tables
+models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 
 # ເຊື່ອມຕໍ່ Static ແລະ Templates
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 templates = Jinja2Templates(directory="templates")
-@app.get("/dashboard", response_class=HTMLResponse)
-async def dashboard(
-    request: Request,
-    year: str = None,
-    doc_type: str = None,
-    province: str = None,
-    district: str = None,
-    db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(auth.get_current_user)
-):
-    # 1. ກັ່ນຕອງຂໍ້ມູນຕາມ Search
-    query = db.query(models.Document).join(models.School)
-    if year:
-        query = query.filter(models.Document.year == year)
-    if doc_type:
-        query = query.filter(models.Document.doc_type == doc_type)
-    if province:
-        query = query.filter(models.School.province == province)
-    if district:
-        query = query.filter(models.School.district == district)
 
-    documents = query.all()
-
-    # 2. ສ້າງຂໍ້ມູນ chart_data (ຫ້າມລືມສ່ວນນີ້!)
-    # ເຮົາຈະນັບຈຳນວນເອກະສານແຍກຕາມປະເພດ
-    chart_data = {
-        "ແຜນການ": len([d for d in documents if d.doc_type == "ແຜນການ"]),
-        "ບົດສະຫຼຸບ": len([d for d in documents if d.doc_type == "ບົດສະຫຼຸບ"]),
-        "ຄຳສັ່ງ": len([d for d in documents if d.doc_type == "ຄຳສັ່ງ"])
-    }
-
-    # 3. ສົ່ງໄປຫາ Template
-    return templates.TemplateResponse("dashboard.html", {
-        "request": request,
-        "documents": documents,
-        "chart_data": chart_data,  # <--- ຊື່ບ່ອນນີ້ຕ້ອງກົງກັບໃນ HTML
-        "total_docs": len(documents),
-        "total_schools": db.query(models.School).count(),
-        "user": current_user
-    })
-
+# --- Utility Functions ---
 @app.get("/")
 async def root():
     return RedirectResponse(url="/login-web")
 
-# --- 1. ເພີ່ມຜູ້ໃຊ້ໃໝ່ ---
+# --- 1. ລະບົບຈັດການຜູ້ໃຊ້ (User Management) ---
+
+@app.get("/users", response_class=HTMLResponse)
+async def manage_users(request: Request, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
+    if current_user.level != "admin":
+        return RedirectResponse(url="/dashboard")
+    users = db.query(models.User).all()
+    return templates.TemplateResponse(
+    request=request,
+    name="users.html",
+    context={"users": users, "user": current_user}
+)
+
 @app.post("/users/add")
 async def add_user(
     username: str = Form(...),
@@ -73,16 +45,21 @@ async def add_user(
     level: str = Form(...),
     province: str = Form(None),
     district: str = Form(None),
-    db: Session = Depends(database.get_db),
+    db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
     if current_user.level != "admin":
         raise HTTPException(status_code=403, detail="No permission")
     
-    # ກວດສອບວ່າ Username ຊໍ້າກັນບໍ່
     existing_user = db.query(models.User).filter(models.User.username == username).first()
     if existing_user:
         return RedirectResponse(url="/users?error=Username already exists", status_code=303)
+
+    # Clean Data ຕາມ Level
+    if level == "admin":
+        province, district = None, None
+    elif level == "province":
+        district = None
 
     hashed_pwd = auth.get_password_hash(password)
     new_user = models.User(
@@ -96,37 +73,6 @@ async def add_user(
     db.commit()
     return RedirectResponse(url="/users", status_code=302)
 
-# --- 2. ລຶບຜູ້ໃຊ້ ---
-@app.get("/users/delete/{user_id}")
-async def delete_user(
-    user_id: int, 
-    db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(auth.get_current_user)
-):
-    if current_user.level != "admin":
-        raise HTTPException(status_code=403, detail="No permission")
-    
-    user_to_delete = db.query(models.User).filter(models.User.id == user_id).first()
-    if user_to_delete and user_to_delete.username != "admin": # ຫ້າມລຶບ Admin ຫຼັກ
-        db.delete(user_to_delete)
-        db.commit()
-    return RedirectResponse(url="/users", status_code=302)
-
-# --- 1. Route ສໍາລັບດຶງຂໍ້ມູນ User (API ເລັກໆ ສໍາລັບ JavaScript ດຶງໄປໃສ່ Modal) ---
-@app.get("/users/get/{user_id}")
-async def get_user_data(user_id: int, db: Session = Depends(database.get_db)):
-    user = db.query(models.User).filter(models.User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    return {
-        "id": user.id,
-        "username": user.username,
-        "level": user.level,
-        "province": user.province,
-        "district": user.district
-    }
-
-# --- 2. Route ສໍາລັບບັນທຶກການແກ້ໄຂ (POST) ---
 @app.post("/users/edit")
 async def edit_user(
     user_id: int = Form(...),
@@ -134,7 +80,7 @@ async def edit_user(
     level: str = Form(...),
     province: str = Form(None),
     district: str = Form(None),
-    db: Session = Depends(database.get_db),
+    db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
     if current_user.level != "admin":
@@ -144,47 +90,228 @@ async def edit_user(
     if user:
         user.username = username
         user.level = level
-        user.province = province
-        user.district = district
+        # Clean Data ກ່ອນອັບເດດ
+        user.province = province if level != "admin" else None
+        user.district = district if level == "district" else None
         db.commit()
     return RedirectResponse(url="/users", status_code=302)
 
+@app.get("/users/get/{user_id}")
+async def get_user_data(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"id": user.id, "username": user.username, "level": user.level, "province": user.province, "district": user.district}
 
-# --- ຟັງຊັນຮັບຂໍ້ມູນເພີ່ມໂຮງຮຽນໃໝ່ ---
-@app.post("/schools/add")
-async def add_school(
-    name: str = Form(...),
-    district: str = Form(...),
-    province: str = Form(...),
-    db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(auth.get_current_user)
-):
-    # ກວດສອບສິດ Admin ກ່ອນ
+@app.get("/users/delete/{user_id}")
+async def delete_user(user_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     if current_user.level != "admin":
-        raise HTTPException(status_code=403, detail="ຂໍອະໄພ, ທ່ານບໍ່ມີສິດຈັດການສ່ວນນີ້")
+        raise HTTPException(status_code=403, detail="No permission")
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if user and user.username != "admin":
+        db.delete(user)
+        db.commit()
+    return RedirectResponse(url="/users", status_code=302)
 
-    new_school = models.School(
-        name=name,
-        district=district,
-        province=province
-    )
-    db.add(new_school)
-    db.commit()
-    # ເມື່ອເພີ່ມແລ້ວ ໃຫ້ກັບໄປໜ້າລາຍຊື່ໂຮງຮຽນ
-    return RedirectResponse(url="/schools", status_code=302)
+# --- 2. ລະບົບຈັດການໂຮງຮຽນ (School Management) ---
 
-
-# --- ໜ້າຈັດການໂຮງຮຽນ (Schools) ---
 @app.get("/schools", response_class=HTMLResponse)
-async def manage_schools(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
+async def manage_schools(request: Request, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     if current_user.level != "admin":
         return RedirectResponse(url="/dashboard")
     schools = db.query(models.School).all()
-    return templates.TemplateResponse("schools.html", {"request": request, "schools": schools, "user": current_user})
+    return templates.TemplateResponse(
+    request=request,
+    name="schools.html",
+    context={"schools": schools, "user": current_user}
+)
 
-# --- 1. Route ສໍາລັບດຶງຂໍ້ມູນໂຮງຮຽນ (JSON) ---
-@app.get("/schools/get/{school_id}")
-async def get_school_data(school_id: int, db: Session = Depends(database.get_db)):
+@app.post("/schools/add")
+async def add_school(name: str = Form(...), district: str = Form(...), province: str = Form(...), db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
+    if current_user.level != "admin":
+        raise HTTPException(status_code=403, detail="No permission")
+    new_school = models.School(name=name, district=district, province=province)
+    db.add(new_school)
+    db.commit()
+    return RedirectResponse(url="/schools", status_code=302)
+
+# --- 3. ລະບົບເອກະສານ (Document & Dashboard) ---
+
+@app.get("/upload")
+async def upload_page(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
+    # 1. ຕ້ອງ Query ເອົາຂໍ້ມູນໂຮງຮຽນມາໄວ້ໃນຕົວແປ schools ກ່ອນ
+    schools = db.query(models.School).all()
+    
+    # 2. ຈຶ່ງຈະສາມາດສົ່ງຄ່າ context ແບບນີ້ໄດ້
+    return templates.TemplateResponse(
+        request=request,
+        name="upload.html",
+        context={"schools": schools, "user": current_user}
+    )
+
+@app.post("/upload")
+async def handle_upload(
+    title: str = Form(...), doc_type: str = Form(...), school_id: int = Form(...), year: str = Form(...),
+    file: UploadFile = File(...), db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)
+):
+    upload_dir = "uploads"
+    os.makedirs(upload_dir, exist_ok=True)
+    
+    # ປ້ອງກັນໄຟລ໌ຊື່ຊ້ຳກັນໂດຍການໃສ່ Timestamp
+    filename = f"{int(time.time())}_{file.filename}"
+    file_path = os.path.join(upload_dir, filename)
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    
+    new_doc = models.Document(
+        title=title, doc_type=doc_type, file_path=file_path,
+        school_id=school_id, owner_id=current_user.id, year=year
+    )
+    db.add(new_doc)
+    db.commit()
+    return RedirectResponse(url="/dashboard", status_code=302)
+
+@app.get("/dashboard", response_class=HTMLResponse)
+async def dashboard(
+    request: Request, year: str = None, doc_type: str = None, province: str = None, district: str = None,
+    db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)
+):
+    query = db.query(models.Document).join(models.School)
+    school_count_query = db.query(models.School)
+
+    # 🔒 Hierarchical Access Control
+    if current_user.level == "district":
+        query = query.filter(models.School.district == current_user.district)
+        school_count_query = school_count_query.filter(models.School.district == current_user.district)
+    elif current_user.level == "province":
+        query = query.filter(models.School.province == current_user.province)
+        school_count_query = school_count_query.filter(models.School.province == current_user.province)
+
+    # 🔍 Search Filters
+    if year: query = query.filter(models.Document.year == year)
+    if doc_type: query = query.filter(models.Document.doc_type == doc_type)
+    if province and current_user.level == "admin": query = query.filter(models.School.province == province)
+    if district and current_user.level != "district": query = query.filter(models.School.district == district)
+
+    documents = query.order_by(models.Document.id.desc()).all()
+    
+    # Chart Data Logic
+    chart_labels = ["ແຜນຄິດໄລ່ງົບປະມານແລະສັງລວມງົບປະມານທັງໝົດ", "ແຜນພັດທະນາໂຮງຮຽນແລະແຜນລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ", "ບົດສະຫຼຸບລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ"]
+    chart_counts = [len([d for d in documents if d.doc_type == label]) for label in chart_labels]
+
+    return templates.TemplateResponse(
+    request=request,
+    name="dashboard.html",
+    context={
+        "documents": documents,
+        "chart_data": chart_counts,
+        "total_docs": len(documents),
+        "total_schools": school_count_query.count(),
+        "user": current_user
+    }
+)
+
+# --- 4. ລະບົບ Authentication ---
+
+@app.get("/login-web", response_class=HTMLResponse)
+async def login_page(request: Request):
+    return templates.TemplateResponse(request=request, name="login.html")
+
+@app.post("/login-web")
+async def login(username: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.username == username).first()
+    if not user or not auth.verify_password(password, user.hashed_password):
+        return templates.TemplateResponse("login.html", {"request": {}, "error": "ຊື່ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ"})
+    
+    access_token = auth.create_access_token(data={"sub": user.username})
+    response = RedirectResponse(url="/dashboard", status_code=302)
+    response.set_cookie(key="access_token", value=f"Bearer {access_token}", httponly=True)
+    return response
+
+@app.get("/logout")
+async def logout():
+    response = RedirectResponse(url="/login-web", status_code=302)
+    response.delete_cookie(key="access_token")
+    return response
+
+# --- 3. Route ສໍາລັບລຶບໂຮງຮຽນ ---
+@app.get("/schools/delete/{school_id}")
+async def delete_school(
+    school_id: int, 
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    # 1. ກວດສອບສິດ: ຕ້ອງເປັນ Admin ເທົ່ານັ້ນຈຶ່ງລຶບໂຮງຮຽນໄດ້
+    if current_user.level != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, 
+            detail="ທ່ານບໍ່ມີສິດໃນການລຶບຂໍ້ມູນໂຮງຮຽນ"
+        )
+    
+    # 2. ຄົ້ນຫາໂຮງຮຽນທີ່ຕ້ອງການລຶບƒ
+    school_to_delete = db.query(models.School).filter(models.School.id == school_id).first()
+    
+    # 3. ຖ້າບໍ່ພົບໂຮງຮຽນໃຫ້ສົ່ງ 404
+    if not school_to_delete:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, 
+            detail="ບໍ່ພົບຂໍ້ມູນໂຮງຮຽນທີ່ທ່ານຕ້ອງການລຶບ"
+        )
+    
+    try:
+        # 4. ທຳການລຶບ ແລະ Commit ຂໍ້ມູນ
+        db.delete(school_to_delete)
+        db.commit()
+    except Exception as e:
+        # ຖ້າເກີດ Error ໃນ Database ໃຫ້ Rollback
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
+            detail=f"ເກີດຂໍ້ຜິດພາດ: {str(e)}"
+        )
+    
+    # 5. ເມື່ອລຶບສຳເລັດໃຫ້ Redirect ກັບໄປໜ້າລາຍຊື່ໂຮງຮຽນ
+    return RedirectResponse(url="/schools", status_code=status.HTTP_302_FOUND)
+
+
+# --- 2. Route ສໍາລັບບັນທຶກການແກ້ໄຂໂຮງຮຽນ (POST) ---
+@app.post("/schools/edit")
+async def edit_school(
+    school_id: int = Form(...),      # ຮັບ ID ຈາກ Hidden Input ໃນ Form
+    name: str = Form(...),
+    district: str = Form(...),
+    province: str = Form(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    # 1. ກວດສອບສິດ Admin
+    if current_user.level != "admin":
+        raise HTTPException(status_code=403, detail="No permission")
+    
+    # 2. ຄົ້ນຫາໂຮງຮຽນທີ່ຈະແກ້ໄຂ
+    school = db.query(models.School).filter(models.School.id == school_id).first()
+    
+    if not school:
+        raise HTTPException(status_code=404, detail="School not found")
+    
+    try:
+        # 3. ອັບເດດຂໍ້ມູນໃໝ່
+        school.name = name
+        school.district = district
+        school.province = province
+        
+        db.commit() # ບັນທຶກການປ່ຽນແປງ
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        
+    # 4. ສຳເລັດແລ້ວໃຫ້ Redirect ກັບໄປໜ້າລາຍຊື່
+    return RedirectResponse(url="/schools", status_code=302)
+
+
+@app.get("/schools/get/{school_id}")  # ຕ້ອງມີ / ທາງໜ້າ ແລະ ຊື່ໃຫ້ກົງ
+async def get_school_data(school_id: int, db: Session = Depends(get_db)):
     school = db.query(models.School).filter(models.School.id == school_id).first()
     if not school:
         raise HTTPException(status_code=404, detail="School not found")
@@ -195,145 +322,59 @@ async def get_school_data(school_id: int, db: Session = Depends(database.get_db)
         "province": school.province
     }
 
-# --- 2. Route ສໍາລັບບັນທຶກການແກ້ໄຂໂຮງຮຽນ ---
-@app.post("/schools/edit")
-async def edit_school(
-    school_id: int = Form(...),
-    name: str = Form(...),
-    district: str = Form(...),
-    province: str = Form(...),
-    db: Session = Depends(database.get_db),
+@app.get("/documents/delete/{doc_id}")
+async def delete_document(
+    doc_id: int, 
+    db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
-    if current_user.level != "admin":
-        raise HTTPException(status_code=403, detail="No permission")
+    doc = db.query(models.Document).filter(models.Document.id == doc_id).first()
     
-    school = db.query(models.School).filter(models.School.id == school_id).first()
-    if school:
-        school.name = name
-        school.district = district
-        school.province = province
-        db.commit()
-    return RedirectResponse(url="/schools", status_code=302)
+    if not doc:
+        raise HTTPException(status_code=404, detail="ຫາເອກະສານບໍ່ພົບ")
 
-# --- 3. Route ສໍາລັບລຶບໂຮງຮຽນ ---
-@app.get("/schools/delete/{school_id}")
-async def delete_school(
-    school_id: int, 
-    db: Session = Depends(database.get_db),
-    current_user: models.User = Depends(auth.get_current_user)
-):
-    if current_user.level != "admin":
-        raise HTTPException(status_code=403, detail="No permission")
-    
-    school_to_delete = db.query(models.School).filter(models.School.id == school_id).first()
-    if school_to_delete:
-        db.delete(school_to_delete)
-        db.commit()
-    return RedirectResponse(url="/schools", status_code=302)
+    # 🔒 ກວດສອບຄວາມເປັນເຈົ້າຂອງ ຫຼື ເປັນ Admin
+    if doc.owner_id != current_user.id and current_user.level != "admin":
+        raise HTTPException(status_code=403, detail="ທ່ານບໍ່ມີສິດລຶບເອກະສານຂອງຜູ້ອື່ນ")
 
-# --- ໜ້າອັບໂຫລດເອກະສານ (Upload) ---
-@app.get("/upload", response_class=HTMLResponse)
-async def upload_page(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
-    if current_user.level not in ["admin", "district"]:
-        return RedirectResponse(url="/dashboard")
-    schools = db.query(models.School).all()
-    return templates.TemplateResponse("upload.html", {"request": request, "schools": schools, "user": current_user})
+    # ລຶບໄຟລ໌ຕົວຈິງໃນ Disk ນຳ
+    if os.path.exists(doc.file_path):
+        os.remove(doc.file_path)
 
-# --- ຟັງຊັນຮັບໄຟລ໌ອັບໂຫລດ ---
-@app.post("/upload")
-async def handle_upload(
+    db.delete(doc)
+    db.commit()
+    return RedirectResponse(url="/dashboard", status_code=302)
+
+@app.post("/documents/edit")
+async def edit_document(
+    doc_id: int = Form(...),
     title: str = Form(...),
     doc_type: str = Form(...),
-    school_id: int = Form(...),
-    year: str = Form(...), # ຮັບຄ່າປີຈາກຟອມໃໝ່
-    file: UploadFile = File(...),
-    db: Session = Depends(database.get_db),
+    db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
-    # 1. ສ້າງ Folder ສຳລັບເກັບໄຟລ໌
-    upload_dir = "uploads"
-    os.makedirs(upload_dir, exist_ok=True)
+    doc = db.query(models.Document).filter(models.Document.id == doc_id).first()
     
-    # 2. ກຳນົດ file_path (ຈຸດນີ້ຄືຈຸດທີ່ Error ຖ້າບໍ່ມີ ຫຼື ພິມຜິດ)
-    file_path = os.path.join(upload_dir, file.filename)
-    
-    # 3. ບັນທຶກໄຟລ໌ລົງໃນ Disk
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    
-    # 4. ບັນທຶກຂໍ້ມູນລົງ Database
-    new_doc = models.Document(
-        title=title,
-        doc_type=doc_type,
-        file_path=file_path,  # ໃຊ້ຕົວປ່ຽນທີ່ກຳນົດໄວ້ຂ້າງເທິງ
-        school_id=school_id,
-        owner_id=current_user.id,
-        year=year  # ບັນທຶກປີທີ່ເລືອກຈາກຟອມ
-    )
-    db.add(new_doc)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    # 🔒 ກວດສອບສິດກ່ອນແກ້ໄຂ
+    if doc.owner_id != current_user.id and current_user.level != "admin":
+        raise HTTPException(status_code=403, detail="No permission to edit this document")
+
+    doc.title = title
+    doc.doc_type = doc_type
     db.commit()
     
     return RedirectResponse(url="/dashboard", status_code=302)
 
-@app.get("/users", response_class=HTMLResponse)
-async def manage_users(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
-    if current_user.level != "admin":
-        return RedirectResponse(url="/dashboard")
-    
-    users = db.query(models.User).all()
-    return templates.TemplateResponse("users.html", {"request": request, "users": users, "user": current_user})
-
-# --- ລະບົບ LOGIN (ແກ້ໄຂໃຫ້ກົງກັບ /login-web) ---
-@app.get("/login-web", response_class=HTMLResponse)
-async def login_page(request: Request):
-    return templates.TemplateResponse("login.html", {"request": request})
-
-@app.get("/logout")
-async def logout():
-    # 1. ສ້າງການຕອບສະໜອງ (Response) ໃຫ້ Redirect ໄປໜ້າ Login (Path "/")
-    response = RedirectResponse(url="/login-web", status_code=status.HTTP_302_FOUND)
-    
-    # 2. ສັ່ງລຶບ Cookie ທີ່ເກັບ JWT Token ອອກຈາກ Browser
-    # ໝາຍເຫດ: ຊື່ "access_token" ຕ້ອງກົງກັບທີ່ເຮົາຕັ້ງໄວ້ໃນ auth.py
-    response.delete_cookie(key="access_token")
-    
-    return response
-
-@app.post("/login-web")
-async def login(username: str = Form(...), password: str = Form(...), db: Session = Depends(database.get_db)):
-    user = db.query(models.User).filter(models.User.username == username).first()
-    if not user or not auth.verify_password(password, user.hashed_password):
-        return templates.TemplateResponse("login.html", {"request": {}, "error": "ຊື່ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ"})
-    
-    access_token = auth.create_access_token(data={"sub": user.username})
-    response = RedirectResponse(url="/dashboard", status_code=302)
-    response.set_cookie(key="access_token", value=f"Bearer {access_token}", httponly=True)
-    return response
-
-# --- ໜ້າ DASHBOARD (ກອງຂໍ້ມູນ ແລະ ກຽມ Chart) ---
-@app.get("/dashboard", response_class=HTMLResponse)
-async def dashboard(request: Request, db: Session = Depends(database.get_db), current_user: models.User = Depends(auth.get_current_user)):
-    query = db.query(models.Document)
-    
-    # ກອງຂໍ້ມູນຕາມສິດ (ເມືອງ/ແຂວງ/Admin)
-    if current_user.level == "district":
-        query = query.join(models.School).filter(models.School.district == current_user.district)
-    
-    docs = query.order_by(models.Document.id.desc()).all()
-    
-    # ນັບຂໍ້ມູນສຳລັບ Chart
-    chart_data = [
-        query.filter(models.Document.doc_type == "ແຜນການ").count(),
-        query.filter(models.Document.doc_type == "ບົດສະຫຼຸບ").count(),
-        query.filter(models.Document.doc_type == "ຄຳສັ່ງ").count()
-    ]
-
-    return templates.TemplateResponse("dashboard.html", {
-        "request": request,
-        "documents": docs,
-        "user": current_user,
-        "chart_data": chart_data,
-        "total_docs": len(docs),
-        "total_schools": db.query(models.School).count() # ແກ້ໃຫ້ຂຶ້ນຈຳນວນແທ້
-    })
+@app.get("/documents/get/{doc_id}")
+async def get_document(doc_id: int, db: Session = Depends(get_db)):
+    doc = db.query(models.Document).filter(models.Document.id == doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="ຫາເອກະສານບໍ່ພົບ")
+    return {
+        "id": doc.id,
+        "title": doc.title,
+        "doc_type": doc.doc_type
+    }

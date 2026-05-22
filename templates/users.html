@@ -1,15 +1,4 @@
 <!DOCTYPE html>
-<style>
-    /* ກຳນົດໃຫ້ທຸກ Element ໃຊ້ Phetsarath OT ຖ້າມີ, ຖ້າບໍ່ມີໃຫ້ໃຊ້ Noto Sans Lao */
-    body, input, select, button, textarea {
-        font-family: 'Phetsarath OT', 'Phetsarath', 'Noto Sans Lao', sans-serif !important;
-    }
-
-    /* ປັບຄວາມງາມເພີ່ມເຕີມໃຫ້ UI ເບິ່ງ Premium ຂຶ້ນ */
-    .font-lao {
-        line-height: 1.6;
-    }
-</style>
 <html lang="lo">
 <head>
     <meta charset="UTF-8">
@@ -17,9 +6,13 @@
     <title>ຈັດການຜູ້ໃຊ້ - MOE System</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Phetsarath:wght@400;700&family=Noto+Sans+Lao:wght@400;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Noto Sans Lao', sans-serif; }
+        /* ກຳນົດໃຫ້ທຸກ Element ໃຊ້ Phetsarath OT */
+        body, input, select, button, textarea {
+            font-family: 'Phetsarath OT', 'Phetsarath', 'Noto Sans Lao', sans-serif !important;
+        }
+        .font-lao { line-height: 1.6; }
+        .hidden { display: none; }
     </style>
 </head>
 <body class="bg-gray-50 min-h-screen">
@@ -31,7 +24,6 @@
             </div>
             <div class="flex items-center space-x-4">
                 <a href="/dashboard" class="bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg text-sm transition">ກັບຄືນ Dashboard</a>
-                <a href="/logout" class="bg-red-500 hover:bg-red-600 px-4 py-2 rounded-lg text-sm transition">ອອກຈາກລະບົບ</a>
             </div>
         </div>
     </nav>
@@ -111,26 +103,26 @@
 
                 <div>
                     <label class="block text-sm font-bold text-gray-700 mb-1">ລະດັບສິດ:</label>
-                    <select name="level" id="field_level" onchange="handleLevelChange()" class="w-full border border-gray-300 p-2.5 rounded-lg">
+                    <select name="level" id="field_level" onchange="handleLevelChange()" class="w-full border border-gray-300 p-2.5 rounded-lg font-bold">
                         <option value="admin">Admin</option>
                         <option value="province">Province</option>
                         <option value="district">District</option>
                     </select>
                 </div>
                 
-                <div id="locationFields" class="grid grid-cols-2 gap-4 hidden">
-                    <div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div id="provinceField">
                         <label class="block text-sm font-bold text-gray-700 mb-1">ແຂວງ:</label>
                         <input type="text" name="province" id="field_province" class="w-full border border-gray-300 p-2.5 rounded-lg">
                     </div>
-                    <div>
+                    <div id="districtField">
                         <label class="block text-sm font-bold text-gray-700 mb-1">ເມືອງ:</label>
                         <input type="text" name="district" id="field_district" class="w-full border border-gray-300 p-2.5 rounded-lg">
                     </div>
                 </div>
                 
                 <div class="flex space-x-3 mt-8">
-                    <button type="submit" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">
+                    <button type="submit" class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition shadow-lg">
                         ບັນທຶກຂໍ້ມູນ
                     </button>
                     <button type="button" onclick="toggleUserModal()" class="w-full bg-gray-100 text-gray-600 py-3 rounded-xl font-bold hover:bg-gray-200 transition">
@@ -146,7 +138,6 @@
             document.getElementById('userModal').classList.toggle('hidden');
         }
 
-        // ຟັງຊັນຕອນກົດປຸ່ມ "+ ເພີ່ມຜູ້ໃຊ້ໃໝ່"
         function openAddModal() {
             document.getElementById('userForm').reset();
             document.getElementById('userForm').action = "/users/add";
@@ -157,36 +148,43 @@
             toggleUserModal();
         }
 
-        // ຟັງຊັນຕອນກົດປຸ່ມ "ແກ້ໄຂ"
         async function openEditModal(userId) {
-            // ດຶງຂໍ້ມູນຈາກ API ທີ່ເຮົາຂຽນໃນ main.py
             const response = await fetch(`/users/get/${userId}`);
             const data = await response.json();
 
-            // ເອົາຂໍ້ມູນໃສ່ຟອມ
             document.getElementById('edit_user_id').value = data.id;
             document.getElementById('field_username').value = data.username;
             document.getElementById('field_level').value = data.level;
             document.getElementById('field_province').value = data.province || '';
             document.getElementById('field_district').value = data.district || '';
 
-            // ປັບປຸງ UI Modal
             document.getElementById('userForm').action = "/users/edit";
             document.getElementById('modalTitle').innerText = "📝 ແກ້ໄຂຂໍ້ມູນຜູ້ໃຊ້";
-            document.getElementById('passwordField').classList.add('hidden'); // ເຊື່ອງລະຫັດຜ່ານເວລາແກ້ໄຂ
+            document.getElementById('passwordField').classList.add('hidden');
             document.getElementById('field_password').required = false;
 
             handleLevelChange();
             toggleUserModal();
         }
 
+        // ຟັງຊັນສຳຄັນ: ປັບປຸງ Logic ໃຫ້ເຊື່ອງສະເພາະບາງຊ່ອງ
         function handleLevelChange() {
             const level = document.getElementById('field_level').value;
-            const locationFields = document.getElementById('locationFields');
+            const provinceField = document.getElementById('provinceField');
+            const districtField = document.getElementById('districtField');
+
             if (level === 'admin') {
-                locationFields.classList.add('hidden');
-            } else {
-                locationFields.classList.remove('hidden');
+                // ເຊື່ອງທັງສອງ
+                provinceField.classList.add('hidden');
+                districtField.classList.add('hidden');
+            } else if (level === 'province') {
+                // ສະແດງແຕ່ແຂວງ, ເຊື່ອງເມືອງ
+                provinceField.classList.remove('hidden');
+                districtField.classList.add('hidden');
+            } else if (level === 'district') {
+                // ສະແດງທັງສອງ
+                provinceField.classList.remove('hidden');
+                districtField.classList.remove('hidden');
             }
         }
     </script>
