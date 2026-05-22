@@ -1,64 +1,85 @@
 <!DOCTYPE html>
-<style>
-    /* ກຳນົດໃຫ້ທຸກ Element ໃຊ້ Phetsarath OT ຖ້າມີ, ຖ້າບໍ່ມີໃຫ້ໃຊ້ Noto Sans Lao */
-    body, input, select, button, textarea {
-        font-family: 'Phetsarath OT', 'Phetsarath', 'Noto Sans Lao', sans-serif !important;
-    }
-
-    /* ປັບຄວາມງາມເພີ່ມເຕີມໃຫ້ UI ເບິ່ງ Premium ຂຶ້ນ */
-    .font-lao {
-        line-height: 1.6;
-    }
-</style>
 <html lang="lo">
 <head>
     <meta charset="UTF-8">
-    <title>ອັບໂຫລດເອກະສານ - MOE</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ອັບໂຫຼດເອກະສານ - MOE System</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Phetsarath:wght@400;700&family=Noto+Sans+Lao:wght@400;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao&display=swap" rel="stylesheet">
-    <style>body { font-family: 'Noto Sans Lao', sans-serif; }</style>
+    <style>
+        body, input, select, button, textarea {
+            font-family: 'Phetsarath OT', 'Phetsarath', 'Noto Sans Lao', sans-serif !important;
+        }
+        .font-lao { line-height: 1.6; }
+    </style>
 </head>
-<body class="bg-gray-100 p-8">
-    <div class="max-w-lg mx-auto bg-white p-8 rounded-xl shadow-md">
-        <h2 class="text-2xl font-bold mb-6 text-blue-800 text-center">📤 ອັບໂຫລດເອກະສານໃໝ່</h2>
-        <form action="/upload" method="post" enctype="multipart/form-data" class="space-y-4">
-            <div>
-                <label class="block text-sm font-bold mb-1">ຫົວຂໍ້ເອກະສານ:</label>
-                <input type="text" name="title" required class="w-full p-2 border rounded-lg">
+<body class="bg-gray-50 min-h-screen font-lao">
+
+    <nav class="bg-blue-800 text-white p-4 shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto flex justify-between items-center">
+            <span class="font-bold text-lg text-yellow-400">📤 ລະບົບອັບໂຫຼດເອກະສານ 3 ເງື່ອນໄຂ</span>
+            <div class="flex items-center space-x-4">
+                <a href="/dashboard" class="bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg text-sm transition">ກັບຄືນ Dashboard</a>
             </div>
-            <div>
-                <label class="block text-sm font-bold mb-1">ປະເພດເອກະສານ:</label>
-                <select name="doc_type" class="w-full p-2 border rounded-lg">
-                    <option value="ແຜນຄິດໄລ່ງົບປະມານແລະສັງລວມງົບປະມານທັງໝົດ">ແຜນຄິດໄລ່ງົບປະມານແລະສັງລວມງົບປະມານທັງໝົດ</option>
-                    <option value="ແຜນພັດທະນາໂຮງຮຽນແລະແຜນລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ">ແຜນພັດທະນາໂຮງຮຽນແລະແຜນລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ</option>
-                    <option value="ບົດສະຫຼຸບລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ">ບົດສະຫຼຸບລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ</option>
-                </select>
-                <label class="block text-sm font-bold text-gray-700 mb-1">ເລືອກປີເອກະສານ:</label>
-    <select name="year" required class="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
-        <option value="2026">2026</option>
-        <option value="2025">2025</option>
-        <option value="2024">2024</option>
-        <option value="2023">2023</option>
-    </select>
+        </div>
+    </nav>
+
+    <div class="container mx-auto mt-12 p-4 max-w-xl">
+        <div class="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
+            <div class="text-center mb-8">
+                <h2 class="text-2xl font-bold text-gray-800">📁 ສົ່ງເອກະສານປະຈຳໂຮງຮຽນ</h2>
+                <p class="text-sm text-gray-400 mt-1">ກະລຸນາເລືອກຂໍ້ມູນໃຫ້ຖືກຕ້ອງຄົບຖ້ວນຕາມເງື່ອນໄຂ</p>
             </div>
-            <div>
-                <label class="block text-sm font-bold mb-1">ເລືອກໂຮງຮຽນ:</label>
-                <select name="school_id" class="w-full p-2 border rounded-lg">
-                    {% for s in schools %}
-                    <option value="{{ s.id }}">{{ s.name }} ({{ s.district }})</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label class="block text-sm font-bold mb-1">ເລືອກໄຟລ໌ (PDF):</label>
-                <input type="file" name="file" accept=".pdf" required class="w-full">
-            </div>
-            <div class="flex space-x-2 pt-4">
-                <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-lg font-bold">ຢືນຢັນອັບໂຫລດ</button>
-                <a href="/dashboard" class="w-full bg-gray-400 text-white py-2 rounded-lg text-center font-bold">ຍົກເລີກ</a>
-            </div>
-        </form>
+
+            <form action="/upload" method="POST" enctype="multipart/form-data" class="space-y-5">
+                
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1.5">🏢 ເລືອກໂຮງຮຽນ:</label>
+                    <select name="school_id" required class="w-full border border-gray-300 p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-gray-50 text-sm font-medium">
+                        <option value="">-- ກະລຸນາເລືອກໂຮງຮຽນ --</option>
+                        {% for s in schools %}
+                        <option value="{{ s.id }}">{{ s.name }} (ເມືອງ{{ s.district }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1.5">📅 ສົກປີຮຽນ:</label>
+                    <select name="year" required class="w-full border border-gray-300 p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-gray-50 text-sm font-medium">
+                        <option value="2025-2026">2025-2026</option>
+                        <option value="2026-2027">2026-2027</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1.5">📋 ປະເພດເອກະສານ:</label>
+                    <select name="doc_type" required class="w-full border border-gray-300 p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-gray-50 text-sm font-medium">
+                        <option value="">-- ກະລຸນາເລືອກປະເພດເອກະສານ --</option>
+                        <option value="ແຜນຄິດໄລ່ງົບປະມານແລະສັງລວມງົບປະມານທັງໝົດ">ເງື່ອນໄຂ 1: ແຜນຄິດໄລ່ງົບປະມານແລະສັງລວມງົບປະມານທັງໝົດ</option>
+                        <option value="ແຜນພັດທະນາໂຮງຮຽນແລະແຜນລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ">ເງື່ອນໄຂ 2: ແຜນພັດທະນາໂຮງຮຽນແລະແຜນລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ</option>
+                        <option value="ບົດສະຫຼຸບລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ">ເງື່ອນໄຂ 3: ບົດສະຫຼຸບລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1.5">📎 ແນບໄຟລ໌ເອກະສານ (PDF/Word/Excel):</label>
+                    <div class="border-2 border-dashed border-gray-300 rounded-xl p-4 text-center bg-gray-50 hover:bg-gray-100 transition cursor-pointer relative">
+                        <input type="file" name="file" required class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                        <div class="text-gray-500">
+                            <span class="block text-2xl mb-1">📄</span>
+                            <span class="text-xs font-bold text-blue-600">ກົດເພື່ອເລືອກໄຟລ໌</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-4">
+                    <button type="submit" class="w-full bg-blue-600 text-white py-3.5 rounded-xl font-bold hover:bg-blue-700 transition shadow-lg text-base">
+                        🚀 ບັນທຶກ ແລະ ອັບໂຫຼດເອກະສານ
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
+
 </body>
 </html>
