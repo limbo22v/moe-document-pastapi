@@ -15,6 +15,7 @@ class User(Base):
 class School(Base):
     __tablename__ = "schools"
     id = Column(Integer, primary_key=True, index=True)
+    code = Column(String, unique=True, index=True, nullable=True)
     name = Column(String)
     district = Column(String)
     province = Column(String)

@@ -27,7 +27,7 @@
     <div class="container mx-auto mt-12 p-4 max-w-xl">
         <div class="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
             <div class="text-center mb-8">
-                <h2 class="text-2xl font-bold text-gray-800">📁 ສົ່ງເອກະສານປະຈຳໂຮງຮຽນ</h2>
+                <h2 class="text-2xl font-bold text-gray-800">📁 ສົ່ງ<span class="font-lao">ເອກະສານປະຈຳໂຮງຮຽນ</span></h2>
                 <p class="text-sm text-gray-400 mt-1">ກະລຸນາເລືອກຂໍ້ມູນໃຫ້ຖືກຕ້ອງຄົບຖ້ວນຕາມເງື່ອນໄຂ</p>
             </div>
 
@@ -63,12 +63,10 @@
 
                 <div>
                     <label class="block text-sm font-bold text-gray-700 mb-1.5">📎 ແນບໄຟລ໌ເອກະສານ (PDF/Word/Excel):</label>
-                    <div class="border-2 border-dashed border-gray-300 rounded-xl p-4 text-center bg-gray-50 hover:bg-gray-100 transition cursor-pointer relative">
-                        <input type="file" name="file" required class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
-                        <div class="text-gray-500">
-                            <span class="block text-2xl mb-1">📄</span>
-                            <span class="text-xs font-bold text-blue-600">ກົດເພື່ອເລືອກໄຟລ໌</span>
-                        </div>
+                    <div class="border-2 border-dashed border-gray-300 rounded-xl p-5 text-center bg-gray-50 hover:bg-gray-100 transition relative">
+                        <input type="file" name="file" id="file_input" required 
+                               class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
+                        <p id="file_name_display" class="text-xs font-bold text-emerald-600 mt-2"></p>
                     </div>
                 </div>
 
@@ -81,5 +79,15 @@
         </div>
     </div>
 
+    <script>
+        document.getElementById('file_input').addEventListener('change', function(e) {
+            const fileName = e.target.files[0] ? e.target.files[0].name : "";
+            if (fileName) {
+                document.getElementById('file_name_display').innerText = "✓ ເລືອກໄຟລ໌ສຳເລັດ: " + fileName;
+            } else {
+                document.getElementById('file_name_display').innerText = "";
+            }
+        });
+    </script>
 </body>
 </html>

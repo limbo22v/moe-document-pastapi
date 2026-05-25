@@ -2,6 +2,7 @@ import os
 import shutil
 import time
 from io import BytesIO
+from pathlib import Path
 from typing import List
 import pandas as pd
 from sqlalchemy.orm import Session
@@ -19,6 +20,7 @@ from xhtml2pdf import pisa
 
 # ສ້າງ Database Tables
 models.Base.metadata.create_all(bind=engine)
+database.ensure_schema()
 
 app = FastAPI()
 
@@ -27,6 +29,25 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 templates = Jinja2Templates(directory="templates")
 
 # --- Utility Functions ---
+LAO_FONT_PATHS = [
+    Path("/System/Library/Fonts/Supplemental/Lao Sangam MN.ttf"),
+    Path("/System/Library/Fonts/Supplemental/Lao MN.ttc"),
+    Path("/Library/Fonts/Phetsarath OT.ttf"),
+]
+
+def get_lao_font_path():
+    for font_path in LAO_FONT_PATHS:
+        if font_path.exists():
+            return font_path
+    return None
+
+def pdf_link_callback(uri, rel):
+    if uri == "lao-font.ttf":
+        font_path = get_lao_font_path()
+        if font_path:
+            return str(font_path)
+    return uri
+
 @app.get("/")
 async def root():
     return RedirectResponse(url="/login-web")
@@ -87,7 +108,18 @@ async def export_pdf(db: Session = Depends(get_db), current_user: models.User = 
     grand_total = total_cond1 + total_cond2 + total_cond3
     avg_percentage = (grand_total / (total_schools * 3) * 100) if total_schools > 0 else 0
 
-    # 📝 ປັບປຸງ CSS ຝັງຟອນ Phetsarath OT ທີ່ມີໃນ Mac (ເສັ້ນທາງ /Library/Fonts/) ໃຫ້ xhtml2pdf ຮູ້ຈັກ
+    lao_font_path = get_lao_font_path()
+    font_face_css = ""
+    body_font_family = "sans-serif"
+    if lao_font_path:
+        font_face_css = """
+            @font-face {
+                font-family: 'LaoPdfFont';
+                src: url('lao-font.ttf');
+            }
+        """
+        body_font_family = "'LaoPdfFont', sans-serif"
+
     html_content = f"""
     <!DOCTYPE html>
     <html>
@@ -99,14 +131,10 @@ async def export_pdf(db: Session = Depends(get_db), current_user: models.User = 
                 margin: 20mm 15mm 20mm 15mm;
             }}
             
-            /* 🚨 ຈຸດສໍາຄັນ: ລົງທະບຽນຟອນລາວຈາກລະບົບ Mac ເຂົ້າໃນ PDF */
-            @font-face {{
-                font-family: 'Phetsarath';
-                src: url('/Library/Fonts/Phetsarath OT.ttf');
-            }}
+            {font_face_css}
             
             body {{
-                font-family: 'Phetsarath', sans-serif;
+                font-family: {body_font_family};
                 font-size: 11pt;
                 line-height: 1.4;
                 color: #000;
@@ -191,7 +219,14 @@ async def export_pdf(db: Session = Depends(get_db), current_user: models.User = 
     """
     
     pdf_output = BytesIO()
-    pisa.CreatePDF(BytesIO(html_content.encode("utf-8")), pdf_output)
+    pisa_status = pisa.CreatePDF(
+        BytesIO(html_content.encode("utf-8")),
+        pdf_output,
+        encoding="utf-8",
+        link_callback=pdf_link_callback,
+    )
+    if pisa_status.err:
+        raise HTTPException(status_code=500, detail="PDF export failed")
     pdf_output.seek(0)
     
     headers = {
@@ -570,10 +605,15 @@ async def login_page(request: Request):
     return templates.TemplateResponse(request=request, name="login.html")
 
 @app.post("/login-web")
-async def login(username: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
+async def login(request: Request, username: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.username == username).first()
     if not user or not auth.verify_password(password, user.hashed_password):
-        return templates.TemplateResponse("login.html", {"request": {}, "error": "ຊື່ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ"})
+        return templates.TemplateResponse(
+            request=request,
+            name="login.html",
+            context={"error": "ຊື່ຜູ້ໃຊ້ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ"},
+            status_code=401,
+        )
     
     access_token = auth.create_access_token(data={"sub": user.username})
     response = RedirectResponse(url="/dashboard", status_code=302)

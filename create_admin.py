@@ -33,7 +33,7 @@ def rebuild_database():
         db.add(new_user)
 
     # 4. ເພີ່ມໂຮງຮຽນຕົວຢ່າງ
-    sample_school = models.School(name="ມສ ວຽງຈັນ", district="ຈັນທະບູລີ", province="ນະຄອນຫຼວງວຽງຈັນ")
+    sample_school = models.School(code="SAMPLE-001", name="ມສ ວຽງຈັນ", district="ຈັນທະບູລີ", province="ນະຄອນຫຼວງວຽງຈັນ")
     db.add(sample_school)
 
     db.commit()
