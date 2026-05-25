@@ -46,8 +46,9 @@
                 <div>
                     <label class="block text-sm font-bold text-gray-700 mb-1.5">📅 ສົກປີຮຽນ:</label>
                     <select name="year" required class="w-full border border-gray-300 p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-gray-50 text-sm font-medium">
-                        <option value="2025-2026">2025-2026</option>
-                        <option value="2026-2027">2026-2027</option>
+                        {% for school_year in school_year_options %}
+                        <option value="{{ school_year }}" {% if school_year == current_school_year %}selected{% endif %}>{{ school_year }}</option>
+                        {% endfor %}
                     </select>
                 </div>
 

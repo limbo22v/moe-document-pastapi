@@ -29,6 +29,7 @@
         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
             <h2 class="text-xl font-bold text-gray-800">ລາຍຊື່ໂຮງຮຽນທັງໝົດ</h2>
             
+            {% if user.level == 'admin' %}
             <div class="flex flex-wrap items-center gap-3">
                 <form action="/schools/upload-excel" method="POST" enctype="multipart/form-data" class="flex items-center bg-white border border-gray-300 rounded-lg p-1 shadow-sm">
                     <input type="file" name="file" accept=".xlsx, .xls" required class="text-xs text-gray-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 cursor-pointer max-w-[200px]">
@@ -41,6 +42,7 @@
                     <span class="mr-1.5 text-lg">+</span> ເພີ່ມໂຮງຮຽນໃໝ່
                 </button>
             </div>
+            {% endif %}
         </div>
 
         <div class="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
@@ -50,9 +52,11 @@
                         <th class="p-4 border-b text-center w-16">ລຳດັບ</th>
                         <th class="p-4 border-b">ລະຫັດໂຮງຮຽນ</th>
                         <th class="p-4 border-b">ຊື່ໂຮງຮຽນ</th>
-                        <th class="p-4 border-b">\u0ec0\u0e99\u0eb7\u0ebc\u0e83</th>
+                        <th class="p-4 border-b">ຊັ້ນຮຽນ</th> <th class="p-4 border-b">ເມືອງ</th>
                         <th class="p-4 border-b">ແຂວງ</th>
+                        {% if user.level == 'admin' %}
                         <th class="p-4 border-b text-center">ຈັດການ</th>
+                        {% endif %}
                     </tr>
                 </thead>
                 <tbody class="text-sm">
@@ -61,19 +65,33 @@
                         <td class="p-4 text-center text-gray-400">{{ loop.index }}</td>
                         <td class="p-4 font-mono font-bold text-gray-600">{{ s.code if s.code else '-' }}</td>
                         <td class="p-4 font-bold text-purple-800">{{ s.name }}</td>
+                        <td class="p-4">
+                            <span class="px-2 py-1 rounded text-xs font-bold
+                                {% if s.level_type == 'ອະນຸບານ-ລ້ຽງເດັກ' %} bg-pink-100 text-pink-700
+                                {% elif s.level_type == 'ປະຖົມ' %} bg-sky-100 text-sky-700
+                                {% else %} bg-teal-100 text-teal-700 {% endif %}">
+                                {{ s.level_type if s.level_type else 'ມັດທະຍົມ' }}
+                            </span>
+                        </td>
                         <td class="p-4 text-gray-700">{{ s.district }}</td>
                         <td class="p-4 text-gray-700">{{ s.province }}</td>
-                        <td class="p-4 text-center">
+                        {% if user.level == 'admin' %}
+                        <td class="p-4 text-center whitespace-nowrap">
                             <button onclick="openEditModal('{{ s.id }}')" class="text-blue-600 hover:text-blue-800 font-bold mr-3">ແກ້ໄຂ</button>
                             <a href="/schools/delete/{{ s.id }}" onclick="return confirm('ທ່ານແນ່ໃຈບໍ່ວ່າຕ້ອງການລຶບໂຮງຮຽນນີ້?')" class="text-red-500 hover:text-red-700 font-bold">ລຶບ</a>
                         </td>
+                        {% endif %}
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
+            {% if not schools %}
+            <div class="p-10 text-center text-gray-400">ບໍ່ພົບຂໍ້ມູນໂຮງຮຽນ</div>
+            {% endif %}
         </div>
     </div>
 
+    {% if user.level == 'admin' %}
     <div id="schoolModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-[60] backdrop-blur-sm">
         <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
             <div class="flex justify-between items-center mb-6 border-b pb-4">
@@ -92,6 +110,16 @@
                     <label class="block text-sm font-bold text-gray-700 mb-1">ຊື່ໂຮງຮຽນ:</label>
                     <input type="text" name="name" id="field_name" required class="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none">
                 </div>
+                
+                <div>
+                    <label class="block text-sm font-bold text-gray-700 mb-1">ຊັ້ນຮຽນ:</label>
+                    <select name="level_type" id="field_level_type" required class="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none bg-gray-50">
+                        <option value="ອະນຸບານ-ລ້ຽງເດັກ">ຊັ້ນອະນຸບານ-ລ້ຽງເດັກ</option>
+                        <option value="ປະຖົມ">ຊັ້ນປະຖົມ</option>
+                        <option value="ມັດທະຍົມ" selected>ຊັ້ນມັດທະຍົມ</option>
+                    </select>
+                </div>
+
                 <div>
                     <label class="block text-sm font-bold text-gray-700 mb-1">ເມືອງ:</label>
                     <input type="text" name="district" id="field_district" required class="w-full border border-gray-300 p-2.5 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none">
@@ -121,6 +149,7 @@
         function openAddModal() {
             document.getElementById('schoolForm').reset();
             document.getElementById('edit_school_id').value = ""; 
+            document.getElementById('field_level_type').value = "ມັດທະຍົມ"; // ຕັ້ງຄ່າມາດຕະຖານຕອນເພີ່ມ
             document.getElementById('schoolForm').action = "/schools/add";
             document.getElementById('modalTitle').innerText = "🏢 ເພີ່ມຂໍ້ມູນໂຮງຮຽນໃໝ່";
             toggleModal();
@@ -136,6 +165,7 @@
                 document.getElementById('edit_school_id').value = data.id;
                 document.getElementById('field_code').value = data.code ? data.code : "";
                 document.getElementById('field_name').value = data.name;
+                document.getElementById('field_level_type').value = data.level_type ? data.level_type : "ມັດທະຍົມ"; // 🚨 ຢອດຄ່າຊັ້ນຮຽນໃສ່ຟອມແກ້ໄຂ
                 document.getElementById('field_district').value = data.district;
                 document.getElementById('field_province').value = data.province;
                 
@@ -148,5 +178,6 @@
             }
         }
     </script>
+    {% endif %}
 </body>
 </html>

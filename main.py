@@ -1,6 +1,7 @@
 import os
 import shutil
 import time
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from typing import List
@@ -12,12 +13,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Stre
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-import models, auth, database
+# 🚨 ເຄຼຍໃຫ້ເຫຼືອການ Import ມາດຕະຖານຊຸດນີ້ ຊຸດດຽວພໍເຈົ້າ:
+import models
+import auth
+import database
 from database import engine, get_db
 
 # ໃຊ້ xhtml2pdf ແທນ WeasyPrint ເພື່ອຮອງຮັບ Python 3.14 ຢູ່ Mac ໄດ້ 100%
 from xhtml2pdf import pisa
-
 # ສ້າງ Database Tables
 models.Base.metadata.create_all(bind=engine)
 database.ensure_schema()
@@ -48,6 +51,49 @@ def pdf_link_callback(uri, rel):
             return str(font_path)
     return uri
 
+def get_current_school_year(today: date | None = None):
+    today = today or date.today()
+    if today.month >= 9:
+        return f"{today.year}-{today.year + 1}"
+    return f"{today.year - 1}-{today.year}"
+
+def get_school_year_options(extra_years=None):
+    current_school_year = get_current_school_year()
+    start_year = int(current_school_year.split("-")[0])
+    options = [
+        current_school_year,
+        f"{start_year + 1}-{start_year + 2}",
+        f"{start_year - 1}-{start_year}",
+    ]
+    for year in sorted(extra_years or [], reverse=True):
+        if year and year not in options:
+            options.append(year)
+    return options
+
+def apply_school_scope(query, current_user):
+    if current_user.level == "district":
+        query = query.filter(models.School.district == current_user.district)
+        if current_user.province:
+            query = query.filter(models.School.province == current_user.province)
+        return query
+    if current_user.level == "province":
+        return query.filter(models.School.province == current_user.province)
+    return query
+
+def can_access_school(school, current_user):
+    if current_user.level in ["admin", "ministry"]:
+        return True
+    if current_user.level == "province":
+        return school.province == current_user.province
+    if current_user.level == "district":
+        if current_user.province and school.province != current_user.province:
+            return False
+        return school.district == current_user.district
+    return False
+
+def can_access_document(doc, current_user):
+    return bool(doc and doc.school and can_access_school(doc.school, current_user))
+
 @app.get("/")
 async def root():
     return RedirectResponse(url="/login-web")
@@ -60,13 +106,13 @@ async def export_pdf(db: Session = Depends(get_db), current_user: models.User = 
     if current_user.level not in ["district", "province", "ministry", "admin"]:
         raise HTTPException(status_code=403, detail="No permission")
         
+    current_school_year = get_current_school_year()
     school_query = db.query(models.School)
     district_name = current_user.district if current_user.district else "ເຊໂປນ"
     province_name = current_user.province if current_user.province else "ສະຫວັນນະເຂດ"
     
-    if current_user.level == "district":
-        school_query = school_query.filter(models.School.district == current_user.district)
-    elif current_user.level == "province":
+    school_query = apply_school_scope(school_query, current_user)
+    if current_user.level == "province":
         school_query = school_query.filter(models.School.province == current_user.province)
         district_name = "ທັງໝົດພາຍໃນແຂວງ"
         
@@ -76,7 +122,14 @@ async def export_pdf(db: Session = Depends(get_db), current_user: models.User = 
     total_cond1, total_cond2, total_cond3 = 0, 0, 0
     
     for idx, s in enumerate(schools, 1):
-        docs = db.query(models.Document).filter(models.Document.school_id == s.id).all()
+        docs = (
+            db.query(models.Document)
+            .filter(
+                models.Document.school_id == s.id,
+                models.Document.year == current_school_year,
+            )
+            .all()
+        )
         
         c1 = 1 if any(d.doc_type == "ແຜນຄິດໄລ່ງົບປະມານແລະສັງລວມງົບປະມານທັງໝົດ" for d in docs) else 0
         c2 = 1 if any(d.doc_type == "ແຜນພັດທະນາໂ宏ຮຽນແລະແຜນລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ" or d.doc_type == "ແຜນພັດທະນາໂຮງຮຽນແລະແຜນລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ" for d in docs) else 0
@@ -171,7 +224,7 @@ async def export_pdf(db: Session = Depends(get_db), current_user: models.User = 
         
         <div class="title">
             ບົດສັງລວມການອັບໂຫຼດເອກະສານ 3 ເງື່ອນໄຂ ຮັບເງິນບໍລິຫານສະຖານການສຶກສາ<br>
-            ສົກຮຽນ 2025-2026
+            ສົກຮຽນ {current_school_year}
         </div>
         
         <table class="data-table">
@@ -239,17 +292,21 @@ async def export_excel(db: Session = Depends(get_db), current_user: models.User 
     try:
         # 1. ດຶງຂໍ້ມູນໂຮງຮຽນ ພ້ອມກັ່ນຕອງຕາມ Level ຂອງຜູ້ໃຊ້
         school_query = db.query(models.School)
-        if current_user.level == "district":
-            school_query = school_query.filter(models.School.district == current_user.district)
-        elif current_user.level == "province":
-            school_query = school_query.filter(models.School.province == current_user.province)
+        school_query = apply_school_scope(school_query, current_user)
             
         schools = school_query.order_by(models.School.id.asc()).all()
 
         # 2. ຈັດກຽມຂໍ້ມູນລາຍງານ
         data = []
         for idx, s in enumerate(schools, 1):
-            docs = db.query(models.Document).filter(models.Document.school_id == s.id).all()
+            docs = (
+                db.query(models.Document)
+                .filter(
+                    models.Document.school_id == s.id,
+                    models.Document.year == get_current_school_year(),
+                )
+                .all()
+            )
             
             # ກວດເຊັກແຕ່ລະເງື່ອນໄຂ (ຮອງຮັບທັງຊື່ທີ່ມີ ໂຮງຮຽນ ແລະ ໂ宏ຮຽນ ປ້ອງກັນ typo)
             has_cond1 = any(d.doc_type == "ແຜນຄິດໄລ່ງົບປະມານແລະສັງລວມງົບປະມານທັງໝົດ" for d in docs)
@@ -360,7 +417,13 @@ async def edit_user(
     return RedirectResponse(url="/users", status_code=302)
 
 @app.get("/users/get/{user_id}")
-async def get_user_data(user_id: int, db: Session = Depends(get_db)):
+async def get_user_data(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    if current_user.level != "admin":
+        raise HTTPException(status_code=403, detail="No permission")
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -377,21 +440,27 @@ async def delete_user(user_id: int, db: Session = Depends(get_db), current_user:
     return RedirectResponse(url="/users", status_code=302)
 
 
-# --- 3. ລະບົບຈັດການໂຮງຮຽນ (School Management) ---
+# --- 3. ລະບົບຈັດການໂຮງຮຽນ (School Management - ເວີຊັນແຍກຊັ້ນຮຽນ) ---
+
 
 @app.get("/schools", response_class=HTMLResponse)
 async def manage_schools(request: Request, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    if current_user.level != "admin":
+    if current_user.level not in ["admin", "ministry", "province", "district"]:
         return RedirectResponse(url="/dashboard")
-    schools = db.query(models.School).all()
+    schools = apply_school_scope(db.query(models.School), current_user).order_by(models.School.id.desc()).all()
     return templates.TemplateResponse(
         request=request, name="schools.html", context={"schools": schools, "user": current_user}
     )
 
 @app.post("/schools/add")
 async def add_school(
-    code: str = Form(...), name: str = Form(...), district: str = Form(...), province: str = Form(...),
-    db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)
+    code: str = Form(...), 
+    name: str = Form(...), 
+    district: str = Form(...), 
+    province: str = Form(...),
+    level_type: str = Form(...), # 🚨 ຮັບຄ່າຊັ້ນຮຽນເພີ່ມຈາກຟອມ
+    db: Session = Depends(get_db), 
+    current_user: models.User = Depends(auth.get_current_user)
 ):
     if current_user.level != "admin":
         raise HTTPException(status_code=403, detail="No permission")
@@ -400,15 +469,22 @@ async def add_school(
     if exists:
         return RedirectResponse(url="/schools?error=School code already exists", status_code=303)
 
-    new_school = models.School(code=code, name=name, district=district, province=province)
+    # ບັນທຶກລົງ Database ພ້ອມຟີວ level_type
+    new_school = models.School(code=code, name=name, district=district, province=province, level_type=level_type)
     db.add(new_school)
     db.commit()
     return RedirectResponse(url="/schools", status_code=303)
 
 @app.post("/schools/edit")
 async def edit_school(
-    school_id: int = Form(...), code: str = Form(...), name: str = Form(...), district: str = Form(...), province: str = Form(...),
-    db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)
+    school_id: int = Form(...), 
+    code: str = Form(...), 
+    name: str = Form(...), 
+    district: str = Form(...), 
+    province: str = Form(...),
+    level_type: str = Form(...), # 🚨 ຮັບຄ່າຊັ້ນຮຽນເພີ່ມໃນຕອນແກ້ໄຂ
+    db: Session = Depends(get_db), 
+    current_user: models.User = Depends(auth.get_current_user)
 ):
     if current_user.level != "admin":
         raise HTTPException(status_code=403, detail="No permission")
@@ -422,6 +498,7 @@ async def edit_school(
         school.name = name
         school.district = district
         school.province = province
+        school.level_type = level_type # 🚨 ອັບເດດຄ່າຊັ້ນຮຽນໃໝ່
         db.commit()
     except Exception as e:
         db.rollback()
@@ -430,11 +507,25 @@ async def edit_school(
     return RedirectResponse(url="/schools", status_code=303)
 
 @app.get("/schools/get/{school_id}")
-async def get_school_data(school_id: int, db: Session = Depends(get_db)):
+async def get_school_data(
+    school_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
     school = db.query(models.School).filter(models.School.id == school_id).first()
     if not school:
         raise HTTPException(status_code=404, detail="School not found")
-    return {"id": school.id, "code": school.code, "name": school.name, "district": school.district, "province": school.province}
+    if current_user.level != "admin" and not can_access_school(school, current_user):
+        raise HTTPException(status_code=403, detail="No permission")
+    # 🚨 ສົ່ງຄ່າ level_type ກັບໄປໃຫ້ JavaScript ເອົາໄປຢອດໃສ່ Modal Form ແກ້ໄຂ
+    return {
+        "id": school.id, 
+        "code": school.code, 
+        "name": school.name, 
+        "district": school.district, 
+        "province": school.province,
+        "level_type": school.level_type
+    }
 
 @app.get("/schools/delete/{school_id}")
 async def delete_school(school_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
@@ -454,7 +545,13 @@ async def delete_school(school_id: int, db: Session = Depends(get_db), current_u
     return RedirectResponse(url="/schools", status_code=303)
 
 @app.post("/schools/upload-excel")
-async def upload_schools_excel(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def upload_schools_excel(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    if current_user.level != "admin":
+        raise HTTPException(status_code=403, detail="No permission")
     if not file.filename.endswith(('.xlsx', '.xls')):
         raise HTTPException(status_code=400, detail="ກະລຸນາເລືອກໄຟລ໌ Excel ເທົ່ານັ້ນ")
     try:
@@ -465,24 +562,31 @@ async def upload_schools_excel(file: UploadFile = File(...), db: Session = Depen
             school_name = row.get('ຊື່ໂຮງຮຽນ')
             district = row.get('ເມືອງ')
             province = row.get('ແຂວງ')
+            level_type = row.get('ຊັ້ນຮຽນ') # 🚨 ດຶງຂໍ້ມູນຄໍລຳ "ຊັ້ນຮຽນ" ຈາກ Excel ເພີ່ມຕື່ມ
             
             school_code = str(school_code).strip() if pd.notna(school_code) else ""
             school_name = str(school_name).strip() if pd.notna(school_name) else ""
             district = str(district).strip() if pd.notna(district) else ""
             province = str(province).strip() if pd.notna(province) else ""
+            # ຖ້າໃນ Excel ບໍ່ມີຄ່າຊັ້ນຮຽນ ໃຫ້ກຳນົດເປັນ "ມັດທະຍົມ" ໄວ້ກ່ອນເປັນຄ່າມາດຕະຖານ
+            level_type = str(level_type).strip() if pd.notna(level_type) else "ມັດທະຍົມ"
             
             if school_name and school_name != 'nan' and school_name != '':
                 exists = db.query(models.School).filter(models.School.code == school_code).first() if school_code else db.query(models.School).filter(models.School.name == school_name).first()
                 if not exists:
-                    new_school = models.School(code=school_code, name=school_name, district=district, province=province)
+                    new_school = models.School(
+                        code=school_code, 
+                        name=school_name, 
+                        district=district, 
+                        province=province,
+                        level_type=level_type # 🚨 ບັນທຶກຄ່າຊັ້ນຮຽນທີ່ອ່ານໄດ້ຈາກ Excel
+                    )
                     db.add(new_school)
         db.commit()
         return RedirectResponse(url="/schools", status_code=303)
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"ເກີດຂໍ້ຜິດພາດ: {str(e)}")
-
-
 # --- 4. ລະບົບເອກະສານ ແລະ ແຜງຄວບຄຸມ (Document & Dashboard) ---
 
 @app.get("/upload")
@@ -491,11 +595,19 @@ async def upload_page(request: Request, db: Session = Depends(get_db), current_u
         return RedirectResponse(url="/dashboard?error=No permission to upload")
         
     school_query = db.query(models.School)
-    if current_user.level == "district":
-        school_query = school_query.filter(models.School.district == current_user.district)
+    school_query = apply_school_scope(school_query, current_user)
         
     schools = school_query.order_by(models.School.name.asc()).all()
-    return templates.TemplateResponse(request=request, name="upload.html", context={"schools": schools, "user": current_user})
+    return templates.TemplateResponse(
+        request=request,
+        name="upload.html",
+        context={
+            "schools": schools,
+            "user": current_user,
+            "current_school_year": get_current_school_year(),
+            "school_year_options": get_school_year_options(),
+        },
+    )
 
 @app.post("/upload")
 async def handle_upload(
@@ -508,6 +620,8 @@ async def handle_upload(
     school = db.query(models.School).filter(models.School.id == school_id).first()
     if not school:
         raise HTTPException(status_code=404, detail="School not found")
+    if current_user.level == "district" and not can_access_school(school, current_user):
+        raise HTTPException(status_code=403, detail="No permission to upload for this school")
         
     auto_title = f"{doc_type} - {school.name} ({year})"
     upload_dir = "uploads"
@@ -535,28 +649,37 @@ async def dashboard(
     query = db.query(models.Document).join(models.School)
     school_count_query = db.query(models.School)
 
-    if current_user.level == "district":
-        query = query.filter(models.School.district == current_user.district)
-        school_count_query = school_count_query.filter(models.School.district == current_user.district)
-    elif current_user.level == "province":
-        query = query.filter(models.School.province == current_user.province)
-        school_count_query = school_count_query.filter(models.School.province == current_user.province)
+    query = apply_school_scope(query, current_user)
+    school_count_query = apply_school_scope(school_count_query, current_user)
 
     if year: query = query.filter(models.Document.year == year)
     if doc_type: query = query.filter(models.Document.doc_type == doc_type)
     if province and current_user.level in ["admin", "ministry"]: query = query.filter(models.School.province == province)
+    if province and current_user.level in ["admin", "ministry"]: school_count_query = school_count_query.filter(models.School.province == province)
     if district and current_user.level != "district": query = query.filter(models.School.district == district)
+    if district and current_user.level != "district": school_count_query = school_count_query.filter(models.School.district == district)
 
     documents = query.order_by(models.Document.id.desc()).all()
+    existing_years_query = apply_school_scope(db.query(models.Document.year).join(models.School), current_user)
+    existing_years = [row[0] for row in existing_years_query.distinct().all()]
     
     chart_labels = ["ແຜນຄິດໄລ່ງົບປະມານແລະສັງລວມງົບປະມານທັງໝົດ", "ແຜນພັດທະນາໂຮງຮຽນແລະແຜນລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ", "ບົດສະຫຼຸບລາຍຈ່າຍງົບປະມານປະຈຳສົກຮຽນ"]
-    chart_counts = [len([d for d in documents if d.doc_type == label]) for label in chart_labels]
+    chart_query = apply_school_scope(db.query(models.Document).join(models.School), current_user)
+    chart_query = chart_query.filter(models.Document.year == get_current_school_year())
+    if province and current_user.level in ["admin", "ministry"]:
+        chart_query = chart_query.filter(models.School.province == province)
+    if district and current_user.level != "district":
+        chart_query = chart_query.filter(models.School.district == district)
+    chart_documents = chart_query.all()
+    chart_counts = [len([d for d in chart_documents if d.doc_type == label]) for label in chart_labels]
 
     return templates.TemplateResponse(
         request=request, name="dashboard.html",
         context={
             "documents": documents, "chart_data": chart_counts, "total_docs": len(documents),
-            "total_schools": school_count_query.count(), "user": current_user
+            "total_schools": school_count_query.count(), "user": current_user,
+            "current_school_year": get_current_school_year(),
+            "school_year_options": get_school_year_options(existing_years),
         }
     )
 
@@ -565,6 +688,8 @@ async def delete_document(doc_id: int, db: Session = Depends(get_db), current_us
     doc = db.query(models.Document).filter(models.Document.id == doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="ຫາເອກະສານບໍ່ພົບ")
+    if not can_access_document(doc, current_user):
+        raise HTTPException(status_code=403, detail="No permission")
 
     if doc.owner_id != current_user.id and current_user.level != "admin":
         raise HTTPException(status_code=403, detail="ທ່ານບໍ່ມີສິດລຶບເອກະສານ")
@@ -581,6 +706,8 @@ async def edit_document(doc_id: int = Form(...), title: str = Form(...), doc_typ
     doc = db.query(models.Document).filter(models.Document.id == doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
+    if not can_access_document(doc, current_user):
+        raise HTTPException(status_code=403, detail="No permission")
 
     if doc.owner_id != current_user.id and current_user.level != "admin":
         raise HTTPException(status_code=403, detail="No permission")
@@ -591,10 +718,16 @@ async def edit_document(doc_id: int = Form(...), title: str = Form(...), doc_typ
     return RedirectResponse(url="/dashboard", status_code=302)
 
 @app.get("/documents/get/{doc_id}")
-async def get_document(doc_id: int, db: Session = Depends(get_db)):
+async def get_document(
+    doc_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
     doc = db.query(models.Document).filter(models.Document.id == doc_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="ຫາເອກະສານບໍ່ພົບ")
+    if not can_access_document(doc, current_user):
+        raise HTTPException(status_code=403, detail="No permission")
     return {"id": doc.id, "title": doc.title, "doc_type": doc.doc_type}
 
 

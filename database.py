@@ -27,6 +27,12 @@ def ensure_schema():
             connection.execute(text("ALTER TABLE schools ADD COLUMN code VARCHAR"))
             connection.execute(text("CREATE INDEX IF NOT EXISTS ix_schools_code ON schools (code)"))
 
+    if "level_type" not in school_columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text("ALTER TABLE schools ADD COLUMN level_type VARCHAR DEFAULT 'ມັດທະຍົມ'")
+            )
+
 # 5. Dependency ສໍາລັບດຶງ Database ໄປໃຊ້ໃນ API
 def get_db():
     db = SessionLocal()

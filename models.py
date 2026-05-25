@@ -3,6 +3,7 @@ from sqlalchemy.orm import relationship
 from database import Base
 from datetime import datetime
 
+
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
@@ -19,7 +20,7 @@ class School(Base):
     name = Column(String)
     district = Column(String)
     province = Column(String)
-    # ປ່ຽນເປັນ back_populates ແລ້ວ
+    level_type = Column(String, default="ມັດທະຍົມ")
     documents = relationship("Document", back_populates="school")
 
 class Document(Base):
@@ -32,6 +33,4 @@ class Document(Base):
     uploaded_at = Column(DateTime, default=datetime.now)
     owner_id = Column(Integer, ForeignKey("users.id"))
     school_id = Column(Integer, ForeignKey("schools.id"))
-    
-    # ປ່ຽນເປັນ back_populates ແລ້ວ
     school = relationship("School", back_populates="documents")
